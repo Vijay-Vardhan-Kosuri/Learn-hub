@@ -1,0 +1,413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  INSTRUCTOR
+  STUDENT
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+}
+
+enum NotificationType {
+  ENROLLMENT
+  COURSE_PUBLISHED
+  COURSE_UPDATE
+  QUIZ_RESULT
+  CERTIFICATE
+  ANNOUNCEMENT
+  APPROVAL
+  SYSTEM
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String
+  permissions String[]
+  users       User[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model User {
+  id                   String                 @id @default(cuid())
+  email                String                 @unique
+  passwordHash         String                 @map("password_hash")
+  firstName            String                 @map("first_name")
+  lastName             String                 @map("last_name")
+  avatarUrl            String?                @map("avatar_url")
+  bio                  String?
+  headline             String?
+  roleId               String                 @map("role_id")
+  role                 Role                   @relation(fields: [roleId], references: [id])
+  isActive             Boolean                @default(true) @map("is_active")
+  isSuspended          Boolean                @default(false) @map("is_suspended")
+  lastLoginAt          DateTime?              @map("last_login_at")
+  coursesInstructed    Course[]               @relation("InstructorCourses")
+  enrollments          Enrollment[]
+  lessonProgress       LessonProgress[]
+  quizAttempts         QuizAttempt[]
+  certificates         Certificate[]
+  notifications        Notification[]
+  announcements        CourseAnnouncement[]
+  passwordResetTokens  PasswordResetToken[]
+  instructorApplications InstructorApplication[]
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+
+  @@index([roleId])
+  @@index([email])
+  @@map("users")
+}
+
+model InstructorApplication {
+  id           String            @id @default(cuid())
+  userId       String?           @map("user_id")
+  user         User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName     String            @map("full_name")
+  email        String
+  expertise    String
+  bio          String
+  portfolioUrl String?           @map("portfolio_url")
+  status       ApplicationStatus @default(PENDING)
+  reviewNote   String?           @map("review_note")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([email])
+  @@map("instructor_applications")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  icon        String   @default("BookOpen")
+  courses     Course[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("categories")
+}
+
+model Course {
+  id                  String               @id @default(cuid())
+  title               String
+  slug                String               @unique
+  subtitle            String?
+  description         String
+  thumbnailUrl        String?              @map("thumbnail_url")
+  difficulty          DifficultyLevel      @default(BEGINNER)
+  durationMinutes     Int                  @default(0) @map("duration_minutes")
+  learningObjectives  String[]             @map("learning_objectives")
+  prerequisites       String[]
+  status              CourseStatus         @default(DRAFT)
+  rejectionReason     String?              @map("rejection_reason")
+  isFeatured          Boolean              @default(false) @map("is_featured")
+  ratingAvg           Float                @default(4.8) @map("rating_avg")
+  passingGradePercent Int                  @default(70) @map("passing_grade_percent")
+  categoryId          String               @map("category_id")
+  category            Category             @relation(fields: [categoryId], references: [id])
+  instructorId        String               @map("instructor_id")
+  instructor          User                 @relation("InstructorCourses", fields: [instructorId], references: [id])
+  sections            CourseSection[]
+  enrollments         Enrollment[]
+  quizzes             Quiz[]
+  certificates        Certificate[]
+  announcements       CourseAnnouncement[]
+  publishedAt         DateTime?            @map("published_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  @@index([categoryId])
+  @@index([instructorId])
+  @@index([status])
+  @@index([difficulty])
+  @@map("courses")
+}
+
+model CourseSection {
+  id          String   @id @default(cuid())
+  courseId    String   @map("course_id")
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  orderIndex  Int      @map("order_index")
+  lessons     Lesson[]
+  quizzes     Quiz[]
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([courseId, orderIndex])
+  @@map("course_sections")
+}
+
+model Lesson {
+  id              String           @id @default(cuid())
+  sectionId       String           @map("section_id")
+  section         CourseSection    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  videoUrl        String           @map("video_url")
+  durationSeconds Int              @default(0) @map("duration_seconds")
+  resourceUrl     String?          @map("resource_url")
+  resourceTitle   String?          @map("resource_title")
+  orderIndex      Int              @map("order_index")
+  isMandatory     Boolean          @default(true) @map("is_mandatory")
+  isFreePreview   Boolean          @default(false) @map("is_free_preview")
+  lessonProgress  LessonProgress[]
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@index([sectionId, orderIndex])
+  @@map("lessons")
+}
+
+model Enrollment {
+  id                   String           @id @default(cuid())
+  userId               String           @map("user_id")
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId             String           @map("course_id")
+  course               Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  status               EnrollmentStatus @default(ACTIVE)
+  progressPercent      Float            @default(0) @map("progress_percent")
+  lastAccessedLessonId String?          @map("last_accessed_lesson_id")
+  lessonProgress       LessonProgress[]
+  enrolledAt           DateTime         @default(now()) @map("enrolled_at")
+  completedAt          DateTime?        @map("completed_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
+  @@map("enrollments")
+}
+
+model LessonProgress {
+  id             String     @id @default(cuid())
+  userId         String     @map("user_id")
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId       String     @map("lesson_id")
+  lesson         Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollmentId   String     @map("enrollment_id")
+  enrollment     Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  watchedSeconds Int        @default(0) @map("watched_seconds")
+  completed      Boolean    @default(false)
+  lastWatchedAt  DateTime   @default(now()) @map("last_watched_at")
+  completedAt    DateTime?  @map("completed_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  @@unique([userId, lessonId])
+  @@index([enrollmentId])
+  @@map("lesson_progress")
+}
+
+model Quiz {
+  id                       String         @id @default(cuid())
+  courseId                 String         @map("course_id")
+  course                   Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sectionId                String?        @map("section_id")
+  section                  CourseSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  title                    String
+  description              String?
+  timeLimitMinutes         Int            @default(15) @map("time_limit_minutes")
+  totalMarks               Int            @default(0) @map("total_marks")
+  passingPercentage        Int            @default(70) @map("passing_percentage")
+  maxAttempts              Int            @default(3) @map("max_attempts")
+  isRequiredForCertificate Boolean        @default(true) @map("is_required_for_certificate")
+  orderIndex               Int            @default(0) @map("order_index")
+  questions                Question[]
+  attempts                 QuizAttempt[]
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+
+  @@index([courseId])
+  @@map("quizzes")
+}
+
+model Question {
+  id            String         @id @default(cuid())
+  quizId        String         @map("quiz_id")
+  quiz          Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  prompt        String
+  type          QuestionType   @default(MULTIPLE_CHOICE)
+  marks         Int            @default(1)
+  orderIndex    Int            @map("order_index")
+  explanation   String?
+  options       AnswerOption[]
+  quizResponses QuizResponse[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@index([quizId, orderIndex])
+  @@map("questions")
+}
+
+model AnswerOption {
+  id            String         @id @default(cuid())
+  questionId    String         @map("question_id")
+  question      Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text          String
+  isCorrect     Boolean        @default(false) @map("is_correct")
+  orderIndex    Int            @map("order_index")
+  quizResponses QuizResponse[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@index([questionId])
+  @@map("answer_options")
+}
+
+model QuizAttempt {
+  id            String         @id @default(cuid())
+  quizId        String         @map("quiz_id")
+  quiz          Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId        String         @map("user_id")
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attemptNumber Int            @map("attempt_number")
+  score         Int            @default(0)
+  totalMarks    Int            @default(0) @map("total_marks")
+  percentage    Float          @default(0)
+  passed        Boolean        @default(false)
+  startedAt     DateTime       @default(now()) @map("started_at")
+  submittedAt   DateTime?      @map("submitted_at")
+  responses     QuizResponse[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@index([quizId, userId])
+  @@map("quiz_attempts")
+}
+
+model QuizResponse {
+  id               String        @id @default(cuid())
+  attemptId        String        @map("attempt_id")
+  attempt          QuizAttempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId       String        @map("question_id")
+  question         Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOptionId String?       @map("selected_option_id")
+  selectedOption   AnswerOption? @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+  isCorrect        Boolean       @default(false) @map("is_correct")
+  marksAwarded     Int           @default(0) @map("marks_awarded")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  @@unique([attemptId, questionId])
+  @@map("quiz_responses")
+}
+
+model Certificate {
+  id                   String   @id @default(cuid())
+  certificateCode      String   @unique @map("certificate_code")
+  userId               String   @map("user_id")
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId             String   @map("course_id")
+  course               Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  studentName          String   @map("student_name")
+  courseTitle          String   @map("course_title")
+  instructorName       String   @map("instructor_name")
+  completionPercentage Float    @default(100) @map("completion_percentage")
+  issuedAt             DateTime @default(now()) @map("issued_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, courseId])
+  @@index([certificateCode])
+  @@map("certificates")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model CourseAnnouncement {
+  id           String   @id @default(cuid())
+  courseId     String   @map("course_id")
+  course       Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructorId String   @map("instructor_id")
+  instructor   User     @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  title        String
+  message      String
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([courseId])
+  @@map("course_announcements")
+}
+
+model PlatformSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
